@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Korean Flashcard Adventure</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- html2pdf for PDF generation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <style>
+        .perspective { perspective: 1000px; }
+        .flip-card-inner {
+            transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+            transform-style: preserve-3d;
+        }
+        .flip-card-inner.flipped { transform: rotateY(180deg); }
+        .flip-card-front, .flip-card-back {
+            backface-visibility: hidden;
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            display: flex; align-items: center; justify-content: center;
+            border-radius: 1.5rem;
+        }
+        .flip-card-back { transform: rotateY(180deg); }
+        
+        .timer-segment { transition: background-color 0.3s ease; }
+
+        @keyframes slideUp {
+            from { transform: translateY(100%); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .animate-slide-up { animation: slideUp 0.4s ease-out forwards; }
+        
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 10px; }
+
+        /* PDF Layout Style (Hidden in web) */
+        #pdf-template {
+            display: none;
+            padding: 40px;
+            font-family: sans-serif;
+        }
+    </style>
+</head>
+<body class="bg-indigo-50 min-h-screen font-sans text-slate-900">
+
+<div id="app" class="max-w-md mx-auto min-h-screen relative flex flex-col">
+    
+    <!-- 1. Stage Map Screen -->
+    <div id="screen-map" class="p-6">
+        <header class="flex justify-between items-start mb-8">
+            <div class="flex-1">
+                <h1 class="text-3xl font-extrabold text-indigo-600 mb-2">Word Map</h1>
+                <p class="text-slate-500 font-medium">Explore words by theme!</p>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="toggleWordList()" class="p-2 bg-white rounded-xl shadow-sm border border-indigo-100 text-indigo-600 hover:bg-indigo-50 transition" title="Word List">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
+                </button>
+                <button onclick="toggleSettings()" class="p-2 bg-white rounded-xl shadow-sm border border-indigo-100 text-indigo-600 hover:bg-indigo-50 transition" title="Settings">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
+                </button>
+            </div>
+        </header>
+        
+        <div id="stage-list" class="grid grid-cols-2 gap-4 mb-10">
+            <!-- Stages injected here -->
+        </div>
+    </div>
+
+    <!-- Word List Drawer -->
+    <div id="word-list-drawer" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[120] flex flex-col justify-end">
+        <div class="bg-white w-full h-[90vh] rounded-t-[3rem] shadow-2xl flex flex-col overflow-hidden animate-slide-up">
+            <div class="p-6 border-b flex justify-between items-center bg-indigo-50/50">
+                <h2 class="text-xl font-bold text-slate-800">Complete Vocabulary</h2>
+                <button onclick="toggleWordList()" class="p-2 bg-white rounded-full shadow-sm text-slate-400 hover:text-slate-600">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            
+            <!-- Export Buttons Section -->
+            <div class="px-6 py-4 bg-white border-b flex gap-2 overflow-x-auto custom-scrollbar">
+                <button onclick="downloadCSV()" class="flex-shrink-0 flex items-center gap-2 px-4 py-2 bg-emerald-50 text-emerald-700 border border-emerald-100 rounded-xl text-xs font-bold hover:bg-emerald-100 transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+                    CSV
+                </button>
+                <button onclick="downloadPDF()" class="flex-shrink-0 flex items-center gap-2 px-4 py-2 bg-rose-50 text-rose-700 border border-rose-100 rounded-xl text-xs font-bold hover:bg-rose-100 transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
+                    PDF
+                </button>
+                <button onclick="copyToClipboardForSheets()" class="flex-shrink-0 flex items-center gap-2 px-4 py-2 bg-blue-50 text-blue-700 border border-blue-100 rounded-xl text-xs font-bold hover:bg-blue-100 transition">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"></path><rect x="8" y="2" width="8" height="4" rx="1" ry="1"></rect><path d="M9 14l2 2 4-4"></path></svg>
+                    Share to Sheets
+                </button>
+            </div>
+
+            <div class="p-4 bg-white sticky top-0 z-10">
+                <input type="text" id="word-search" placeholder="Search words..." oninput="filterWordList()" class="w-full p-4 bg-slate-50 border border-slate-100 rounded-2xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all font-medium">
+            </div>
+            <div id="full-vocabulary-list" class="flex-1 overflow-y-auto p-6 space-y-3 custom-scrollbar">
+                <!-- Words injected here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Hidden PDF Template for generation -->
+    <div id="pdf-template">
+        <h1 style="color: #4f46e5; text-align: center; margin-bottom: 20px;">Korean Vocabulary List</h1>
+        <table style="width: 100%; border-collapse: collapse;">
+            <thead>
+                <tr style="background-color: #f8fafc;">
+                    <th style="border: 1px solid #e2e8f0; padding: 12px; text-align: left;">Category</th>
+                    <th style="border: 1px solid #e2e8f0; padding: 12px; text-align: left;">Korean</th>
+                    <th style="border: 1px solid #e2e8f0; padding: 12px; text-align: left;">English</th>
+                </tr>
+            </thead>
+            <tbody id="pdf-table-body"></tbody>
+        </table>
+    </div>
+
+    <!-- Message Toast -->
+    <div id="toast" class="fixed top-10 left-1/2 -translate-x-1/2 px-6 py-3 bg-slate-800 text-white rounded-full text-sm font-bold shadow-2xl z-[200] opacity-0 pointer-events-none transition-all duration-300">
+        Copied to clipboard!
+    </div>
+
+    <!-- Settings Modal (Omitted common code logic for brevity) -->
+    <!-- ... same as before ... -->
+    <div id="settings-modal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[130] flex items-center justify-center p-6">
+        <div class="bg-white w-full max-sm:max-w-[90%] max-w-sm rounded-3xl p-6 shadow-2xl">
+            <h2 class="text-xl font-bold text-slate-800 mb-6">Learning Settings</h2>
+            <div class="space-y-4">
+                <label class="block font-semibold text-sm text-slate-500 uppercase tracking-wider">Flashcard Mode</label>
+                <div class="grid grid-cols-1 gap-3">
+                    <button onclick="setMode('EN_TO_KO')" id="btn-en-ko" class="mode-btn w-full p-4 rounded-2xl border-2 flex items-center justify-between transition-all">
+                        <span class="font-bold">English → Korean</span>
+                        <div class="w-5 h-5 rounded-full border-2 border-indigo-200 flex items-center justify-center">
+                            <div class="w-2.5 h-2.5 rounded-full bg-indigo-600 hidden dot"></div>
+                        </div>
+                    </button>
+                    <button onclick="setMode('KO_TO_EN')" id="btn-ko-en" class="mode-btn w-full p-4 rounded-2xl border-2 flex items-center justify-between transition-all">
+                        <span class="font-bold">Korean → English</span>
+                        <div class="w-5 h-5 rounded-full border-2 border-indigo-200 flex items-center justify-center">
+                            <div class="w-2.5 h-2.5 rounded-full bg-indigo-600 hidden dot"></div>
+                        </div>
+                    </button>
+                </div>
+            </div>
+            <button onclick="toggleSettings()" class="mt-8 w-full py-4 bg-indigo-600 text-white rounded-2xl font-bold">Close Settings</button>
+        </div>
+    </div>
+
+    <!-- 2. Flashcard Game Screen -->
+    <div id="screen-game" class="hidden flex-1 p-4 flex flex-col">
+        <!-- ... same game logic ... -->
+        <div class="flex items-center justify-between mb-4">
+            <button onclick="goToMap()" class="text-slate-400 hover:text-indigo-600 font-bold flex items-center gap-1">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+                Map
+            </button>
+            <div id="game-progress-text" class="font-bold text-indigo-600">1 / 10</div>
+            <button onclick="showStats()" class="p-2 bg-indigo-100 text-indigo-600 rounded-lg">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="20" x2="18" y2="10"></line><line x1="12" y1="20" x2="12" y2="4"></line><line x1="6" y1="20" x2="6" y2="14"></line></svg>
+            </button>
+        </div>
+        <!-- Card UI and other game elements remain the same -->
+        <div class="flex gap-1.5 w-full h-2 mb-6">
+            <div class="timer-segment flex-1 bg-emerald-400 rounded-full shadow-sm" id="seg-1"></div>
+            <div class="timer-segment flex-1 bg-emerald-400 rounded-full shadow-sm" id="seg-2"></div>
+            <div class="timer-segment flex-1 bg-emerald-400 rounded-full shadow-sm" id="seg-3"></div>
+            <div class="timer-segment flex-1 bg-emerald-400 rounded-full shadow-sm" id="seg-4"></div>
+            <div class="timer-segment flex-1 bg-emerald-400 rounded-full shadow-sm" id="seg-5"></div>
+        </div>
+        <div id="card-container" class="perspective h-80 w-full mb-6">
+            <div id="card-inner" class="flip-card-inner relative w-full h-full shadow-xl rounded-3xl cursor-pointer">
+                <div class="flip-card-front bg-white border-2 border-indigo-50 flex flex-col">
+                    <span id="game-cat" class="text-xs font-bold text-indigo-300 uppercase tracking-widest mt-8">Category</span>
+                    <div id="game-front-text" class="flex-1 flex items-center justify-center text-4xl font-black text-slate-800 p-6 text-center">Word</div>
+                    <div class="mb-8 text-slate-300 text-sm animate-pulse">Tap to reveal</div>
+                </div>
+                <div class="flip-card-back bg-indigo-600 text-white flex flex-col">
+                    <div id="game-back-text" class="flex-1 flex items-center justify-center text-5xl font-bold tracking-tight p-6 text-center leading-snug">Translation</div>
+                    <div class="mb-8 flex gap-4">
+                        <button onclick="speakAnswer(event)" class="p-4 bg-white/20 rounded-full hover:bg-white/30 transition">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"></path><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div id="check-popup" class="hidden absolute bottom-10 left-4 right-4 bg-white shadow-2xl rounded-3xl p-6 border-2 border-indigo-100 z-50 animate-slide-up">
+            <h3 class="text-center font-bold text-slate-700 mb-4">Did you get it right?</h3>
+            <div class="flex gap-4">
+                <button onclick="recordResult(false)" class="flex-1 py-4 bg-rose-50 text-rose-600 rounded-2xl font-bold border-2 border-rose-100 hover:bg-rose-100 transition active:scale-95">Still Learning 😢</button>
+                <button onclick="recordResult(true)" class="flex-1 py-4 bg-emerald-50 text-emerald-600 rounded-2xl font-bold border-2 border-emerald-100 hover:bg-emerald-100 transition active:scale-95">I Got It! 😊</button>
+            </div>
+        </div>
+    </div>
+    <!-- Stats and other overlays... -->
+    <div id="overlay-stats" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex items-center justify-center p-6">
+        <div class="bg-white w-full max-w-sm rounded-3xl overflow-hidden flex flex-col max-h-[80vh] shadow-2xl">
+            <div class="p-6 border-b flex justify-between items-center bg-indigo-50">
+                <h2 class="text-xl font-bold text-indigo-900">Learning Stats</h2>
+                <button onclick="closeStats()" class="text-slate-400 p-2 hover:text-slate-600">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                </button>
+            </div>
+            <div class="flex-1 overflow-y-auto p-6">
+                <div class="flex gap-4 mb-6">
+                    <div class="flex-1 text-center p-4 bg-emerald-50 rounded-2xl border border-emerald-100">
+                        <div class="text-2xl font-bold text-emerald-600" id="stat-known-count">0</div>
+                        <div class="text-xs text-emerald-700 font-bold uppercase">Mastered</div>
+                    </div>
+                    <div class="flex-1 text-center p-4 bg-rose-50 rounded-2xl border border-rose-100">
+                        <div class="text-2xl font-bold text-rose-600" id="stat-unknown-count">0</div>
+                        <div class="text-xs text-rose-700 font-bold uppercase">Review</div>
+                    </div>
+                </div>
+                <div id="stat-list-container" class="space-y-2"></div>
+            </div>
+            <div id="stat-footer" class="p-6 border-t hidden bg-indigo-50/50">
+                <button onclick="goToMap()" class="w-full py-4 bg-indigo-600 text-white rounded-2xl font-bold">Complete Stage</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    const allWords = [
+        { ko: "안녕하세요", en: "Hello", cat: "Greeting" }, { ko: "감사합니다", en: "Thank you", cat: "Greeting" }, { ko: "안녕히 가세요", en: "Goodbye", cat: "Greeting" },
+        { ko: "네", en: "Yes", cat: "Basic" }, { ko: "아니요", en: "No", cat: "Basic" },
+        { ko: "나", en: "I / Me", cat: "Pronoun" }, { ko: "너", en: "You", cat: "Pronoun" }, { ko: "우리", en: "We / Our", cat: "Pronoun" }, { ko: "여기", en: "Here", cat: "Pronoun" }, { ko: "저기", en: "There", cat: "Pronoun" }, { ko: "이것", en: "This", cat: "Pronoun" }, { ko: "그것", en: "That", cat: "Pronoun" }, { ko: "저것", en: "That (far)", cat: "Pronoun" }, { ko: "어디", en: "Where", cat: "Pronoun" },
+        { ko: "사람", en: "Person", cat: "Noun" }, { ko: "물", en: "Water", cat: "Noun" }, { ko: "밥", en: "Meal / Rice", cat: "Noun" }, { ko: "집", en: "House", cat: "Noun" }, { ko: "학교", en: "School", cat: "Noun" }, { ko: "친구", en: "Friend", cat: "Noun" }, { ko: "선생님", en: "Teacher", cat: "Noun" }, { ko: "학생", en: "Student", cat: "Noun" }, { ko: "길", en: "Road", cat: "Noun" }, { ko: "차", en: "Car", cat: "Noun" }, { ko: "돈", en: "Money", cat: "Noun" }, { ko: "이름", en: "Name", cat: "Noun" }, { ko: "화장실", en: "Toilet", cat: "Noun" }, { ko: "병원", en: "Hospital", cat: "Noun" }, { ko: "시장", en: "Market", cat: "Noun" }, { ko: "회사", en: "Company", cat: "Noun" }, { ko: "여행", en: "Travel", cat: "Noun" }, { ko: "노래", en: "Song", cat: "Noun" }, { ko: "영화", en: "Movie", cat: "Noun" }, { ko: "책", en: "Book", cat: "Noun" }, { ko: "전화", en: "Phone", cat: "Noun" }, { ko: "사랑", en: "Love", cat: "Noun" },
+        { ko: "오늘", en: "Today", cat: "Time" }, { ko: "내일", en: "Tomorrow", cat: "Time" }, { ko: "어제", en: "Yesterday", cat: "Time" }, { ko: "지금", en: "Now", cat: "Time" }, { ko: "시간", en: "Time", cat: "Time" },
+        { ko: "누구", en: "Who", cat: "Question" }, { ko: "무엇", en: "What", cat: "Question" }, { ko: "언제", en: "When", cat: "Question" }, { ko: "어떻게", en: "How", cat: "Question" }, { ko: "왜", en: "Why", cat: "Question" },
+        { ko: "가다", en: "To go", cat: "Verb" }, { ko: "오다", en: "To come", cat: "Verb" }, { ko: "먹다", en: "To eat", cat: "Verb" }, { ko: "마시다", en: "To drink", cat: "Verb" }, { ko: "자다", en: "To sleep", cat: "Verb" }, { ko: "보다", en: "To watch", cat: "Verb" }, { ko: "듣다", en: "To listen", cat: "Verb" }, { ko: "말하다", en: "To speak", cat: "Verb" }, { ko: "읽다", en: "To read", cat: "Verb" }, { ko: "쓰다", en: "To write", cat: "Verb" }, { ko: "하다", en: "To do", cat: "Verb" }, { ko: "공부하다", en: "To study", cat: "Verb" }, { ko: "일하다", en: "To work", cat: "Verb" }, { ko: "쉬다", en: "To rest", cat: "Verb" }, { ko: "만나다", en: "To meet", cat: "Verb" }, { ko: "사다", en: "To buy", cat: "Verb" }, { ko: "알다", en: "To know", cat: "Verb" }, { ko: "모르다", en: "Don't know", cat: "Verb" }, { ko: "있다", en: "To exist", cat: "Verb" }, { ko: "없다", en: "To not exist", cat: "Verb" },
+        { ko: "좋다", en: "To be good", cat: "Adj" }, { ko: "나쁘다", en: "To be bad", cat: "Adj" }, { ko: "크다", en: "To be big", cat: "Adj" }, { ko: "작다", en: "To be small", cat: "Adj" }, { ko: "많다", en: "Many", cat: "Adj" }, { ko: "적다", en: "Few", cat: "Adj" }, { ko: "덥다", en: "Hot", cat: "Adj" }, { ko: "춥다", en: "Cold", cat: "Adj" }, { ko: "비싸다", en: "Expensive", cat: "Adj" }, { ko: "싸다", en: "Cheap", cat: "Adj" }, { ko: "어렵다", en: "Difficult", cat: "Adj" }, { ko: "쉽다", en: "Easy", cat: "Adj" }, { ko: "재미있다", en: "Fun", cat: "Adj" }, { ko: "예쁘다", en: "Pretty", cat: "Adj" }, { ko: "멋있다", en: "Cool", cat: "Adj" },
+        { ko: "하나", en: "One", cat: "Number" }, { ko: "둘", en: "Two", cat: "Number" }, { ko: "셋", en: "Three", cat: "Number" }, { ko: "일", en: "First", cat: "Number" }, { ko: "이", en: "Second", cat: "Number" }, { ko: "삼", en: "Third", cat: "Number" }, { ko: "사", en: "Fourth", cat: "Number" }, { ko: "오", en: "Fifth", cat: "Number" },
+        { ko: "남동생", en: "Brother", cat: "Family" }, { ko: "여동생", en: "Sister", cat: "Family" }, { ko: "아버지", en: "Father", cat: "Family" }, { ko: "어머니", en: "Mother", cat: "Family" }, { ko: "가족", en: "Family", cat: "Family" }, { ko: "부모님", en: "Parents", cat: "Family" },
+        { ko: "빵", en: "Bread", cat: "Food" }, { ko: "커피", en: "Coffee", cat: "Food" }, { ko: "과일", en: "Fruit", cat: "Food" }, { ko: "고기", en: "Meat", cat: "Food" },
+        { ko: "바다", en: "Sea", cat: "Nature" }, { ko: "산", en: "Mountain", cat: "Nature" }, { ko: "날씨", en: "Weather", cat: "Nature" }, { ko: "하늘", en: "Sky", cat: "Nature" }, { ko: "꽃", en: "Flower", cat: "Nature" }
+    ];
+
+    const categoryConfig = {
+        "Greeting": { name: "Greeting", icon: "👋" },
+        "Basic": { name: "Basic", icon: "✨" },
+        "Pronoun": { name: "Pronoun", icon: "👈" },
+        "Noun": { name: "Noun", icon: "📦" },
+        "Time": { name: "Time", icon: "⏰" },
+        "Question": { name: "Question", icon: "❓" },
+        "Verb": { name: "Verb", icon: "🏃" },
+        "Adj": { name: "Adj", icon: "🎨" },
+        "Number": { name: "Number", icon: "🔢" },
+        "Family": { name: "Family", icon: "🏠" },
+        "Food": { name: "Food", icon: "🍎" },
+        "Nature": { name: "Nature", icon: "🌿" }
+    };
+
+    let settings = { mode: 'EN_TO_KO' };
+    let stages = [];
+    let currentStageWords = [];
+    let gameIndex = 0;
+    let timerInterval = null;
+    let secondsPassed = 0;
+    let stats = { known: [], unknown: [] };
+
+    // --- Export Logic ---
+    function showToast(msg) {
+        const toast = document.getElementById('toast');
+        toast.innerText = msg;
+        toast.style.opacity = '1';
+        setTimeout(() => { toast.style.opacity = '0'; }, 2000);
+    }
+
+    function downloadCSV() {
+        const headers = ["Category", "Korean", "English"];
+        const rows = allWords.map(w => `"${w.cat}","${w.ko}","${w.en}"`);
+        const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows].join("\n");
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement("a");
+        link.setAttribute("href", encodedUri);
+        link.setAttribute("download", "korean_vocabulary.csv");
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        showToast("CSV Downloaded!");
+    }
+
+    function downloadPDF() {
+        const tableBody = document.getElementById('pdf-table-body');
+        tableBody.innerHTML = allWords.map(w => `
+            <tr>
+                <td style="border: 1px solid #e2e8f0; padding: 8px;">${w.cat}</td>
+                <td style="border: 1px solid #e2e8f0; padding: 8px; font-weight: bold;">${w.ko}</td>
+                <td style="border: 1px solid #e2e8f0; padding: 8px;">${w.en}</td>
+            </tr>
+        `).join('');
+
+        const element = document.getElementById('pdf-template');
+        element.style.display = 'block';
+        const opt = {
+            margin: 1,
+            filename: 'korean_vocabulary.pdf',
+            image: { type: 'jpeg', quality: 0.98 },
+            html2canvas: { scale: 2 },
+            jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' }
+        };
+
+        html2pdf().set(opt).from(element).save().then(() => {
+            element.style.display = 'none';
+            showToast("PDF Downloaded!");
+        });
+    }
+
+    function copyToClipboardForSheets() {
+        // Tab-separated values are recognized as cells in Google Sheets
+        const content = allWords.map(w => `${w.cat}\t${w.ko}\t${w.en}`).join('\n');
+        
+        // Fallback for iFrame restrictions
+        const el = document.createElement('textarea');
+        el.value = content;
+        document.body.appendChild(el);
+        el.select();
+        document.execCommand('copy');
+        document.body.removeChild(el);
+
+        showToast("Copied! Paste into Google Sheets.");
+    }
+
+    // --- Navigation & List Logic ---
+    function toggleWordList() {
+        const drawer = document.getElementById('word-list-drawer');
+        drawer.classList.toggle('hidden');
+        if (!drawer.classList.contains('hidden')) renderFullWordList();
+    }
+
+    function renderFullWordList(filter = '') {
+        const container = document.getElementById('full-vocabulary-list');
+        container.innerHTML = '';
+        const filtered = allWords.filter(w => 
+            w.ko.toLowerCase().includes(filter.toLowerCase()) || 
+            w.en.toLowerCase().includes(filter.toLowerCase())
+        );
+        filtered.forEach(word => {
+            const row = document.createElement('div');
+            row.className = "p-4 bg-white border border-slate-100 rounded-2xl flex justify-between items-center group";
+            row.innerHTML = `
+                <div class="flex items-center gap-4">
+                    <div class="w-10 h-10 bg-indigo-50 rounded-full flex items-center justify-center text-sm">${categoryConfig[word.cat]?.icon || '🏷️'}</div>
+                    <div>
+                        <div class="font-bold text-slate-800">${word.ko}</div>
+                        <div class="text-xs text-slate-500">${word.en}</div>
+                    </div>
+                </div>
+                <button onclick="speakWord('${word.ko}', 'ko-KR')" class="p-2 text-slate-300 hover:text-indigo-500 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"></path><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+                </button>
+            `;
+            container.appendChild(row);
+        });
+    }
+
+    function filterWordList() { renderFullWordList(document.getElementById('word-search').value); }
+    function speakWord(text, lang) {
+        const u = new SpeechSynthesisUtterance(text);
+        u.lang = lang; u.rate = 0.9;
+        window.speechSynthesis.speak(u);
+    }
+
+    function toggleSettings() { document.getElementById('settings-modal').classList.toggle('hidden'); }
+    function setMode(m) { settings.mode = m; updateSettingsUI(); }
+    function updateSettingsUI() {
+        const b1 = document.getElementById('btn-en-ko'), b2 = document.getElementById('btn-ko-en');
+        [b1, b2].forEach(b => {
+            b.classList.remove('border-indigo-600', 'bg-indigo-50');
+            b.querySelector('.dot').classList.add('hidden');
+        });
+        const active = settings.mode === 'EN_TO_KO' ? b1 : b2;
+        active.classList.add('border-indigo-600', 'bg-indigo-50');
+        active.querySelector('.dot').classList.remove('hidden');
+    }
+
+    function groupWordsToStages() {
+        stages = [];
+        const groups = {};
+        allWords.forEach(word => {
+            if (!groups[word.cat]) groups[word.cat] = [];
+            groups[word.cat].push(word);
+        });
+        Object.keys(groups).forEach(cat => {
+            const words = groups[cat];
+            const config = categoryConfig[cat] || { name: cat, icon: "🏷️" };
+            for (let i = 0; i < words.length; i += 10) {
+                stages.push({ title: config.name + (words.length > 10 ? ` (${Math.floor(i/10)+1})` : ""), icon: config.icon, category: cat, words: words.slice(i, i+10) });
+            }
+        });
+    }
+
+    function initMap() {
+        groupWordsToStages();
+        const stageList = document.getElementById('stage-list');
+        stageList.innerHTML = '';
+        stages.forEach((s, i) => {
+            const btn = document.createElement('button');
+            btn.onclick = () => startStage(i);
+            btn.className = "p-5 rounded-2xl bg-white border-2 border-indigo-100 flex flex-col items-center text-center group transition-all hover:border-indigo-400";
+            btn.innerHTML = `<span class="text-[10px] font-bold text-indigo-400 mb-1 uppercase tracking-tighter">STAGE ${i+1}</span><div class="w-14 h-14 bg-indigo-50 rounded-full flex items-center justify-center mb-2 text-2xl">${s.icon}</div><div class="text-sm font-bold text-slate-700 leading-tight">${s.title}</div>`;
+            stageList.appendChild(btn);
+        });
+        updateSettingsUI();
+    }
+
+    // --- Basic Game Flow (Remains Same) ---
+    function startStage(idx) {
+        currentStageWords = stages[idx].words; gameIndex = 0; stats = { known: [], unknown: [] };
+        document.getElementById('screen-map').classList.add('hidden');
+        document.getElementById('screen-game').classList.remove('hidden');
+        setCardData(0); updateProgressUI(); startTimer();
+    }
+    function setCardData(idx) {
+        const w = currentStageWords[idx];
+        document.getElementById('game-front-text').innerText = settings.mode === 'EN_TO_KO' ? w.en : w.ko;
+        document.getElementById('game-back-text').innerText = settings.mode === 'EN_TO_KO' ? w.ko : w.en;
+        document.getElementById('game-cat').innerText = w.cat;
+        document.getElementById('card-inner').classList.remove('flipped');
+        document.getElementById('check-popup').classList.add('hidden');
+    }
+    function updateProgressUI() { document.getElementById('game-progress-text').innerText = `${gameIndex + 1} / ${currentStageWords.length}`; }
+    function startTimer() { stopTimer(); secondsPassed = 0; resetTimerUI(); timerInterval = setInterval(() => { secondsPassed++; updateTimerUI(); if (secondsPassed >= 5) { stopTimer(); flipCard(); } }, 1000); }
+    function stopTimer() { clearInterval(timerInterval); }
+    function resetTimerUI() { for (let i=1; i<=5; i++) { const s = document.getElementById(`seg-${i}`); s.classList.remove('bg-slate-200'); s.classList.add('bg-emerald-400'); } }
+    function updateTimerUI() { for (let i=0; i<secondsPassed; i++) { const s = document.getElementById(`seg-${i+1}`); if(s) { s.classList.remove('bg-emerald-400'); s.classList.add('bg-slate-200'); } } }
+    function flipCard() { if(!document.getElementById('card-inner').classList.contains('flipped')) { document.getElementById('card-inner').classList.add('flipped'); speakAnswer(); setTimeout(() => document.getElementById('check-popup').classList.remove('hidden'), 1000); } }
+    function speakAnswer() { const w = currentStageWords[gameIndex]; speakWord(settings.mode === 'EN_TO_KO' ? w.ko : w.en, settings.mode === 'EN_TO_KO' ? 'ko-KR' : 'en-US'); }
+    function recordResult(k) { const w = currentStageWords[gameIndex]; if(k) stats.known.push(w); else stats.unknown.push(w); if(gameIndex < currentStageWords.length - 1) { gameIndex++; setTimeout(() => { setCardData(gameIndex); startTimer(); }, 300); } else { showStats(true); } }
+    function showStats(f) { document.getElementById('stat-known-count').innerText = stats.known.length; document.getElementById('stat-unknown-count').innerText = stats.unknown.length; document.getElementById('stat-footer').classList.toggle('hidden', !f); document.getElementById('overlay-stats').classList.remove('hidden'); }
+    function closeStats() { document.getElementById('overlay-stats').classList.add('hidden'); }
+    function goToMap() { stopTimer(); document.getElementById('screen-game').classList.add('hidden'); document.getElementById('screen-map').classList.remove('hidden'); document.getElementById('overlay-stats').classList.add('hidden'); }
+    
+    document.getElementById('card-inner').onclick = () => { stopTimer(); flipCard(); };
+    window.onload = initMap;
+</script>
+</body>
+</html>
